@@ -40,7 +40,9 @@ Fishing bots often use computer vision to watch the bobber, which can break when
 - **Detection:** the sound is filtered to 300-3000 Hz and compared with a short sample of the splash, `plop.wav`, using normalized cross-correlation. Volume doesn't matter, only the shape of the sound. The game varies the pitch, so the sample is compared at 33 slightly different pitches.
 - **Logic:** the bobber makes the same splash when it lands and when a fish bites. After a cast, the first splash means it landed and the next one means a bite, so the bot reels in and casts again.
 
-## Credits
+## License and credits
+
+The code is under the [MIT license](LICENSE). The license does not cover `plop.wav` or the pictures in `images`, which contain Terraria material.
 
 Terraria, including its graphics and sounds, belongs to [Re-Logic](https://re-logic.com). `plop.wav` is a 0.16-second sample of the game's splash sound, taken from a gameplay recording and used only for detection. The images show the game too. No rights to any of this are claimed or granted here, and it will be removed if Re-Logic asks.
 
