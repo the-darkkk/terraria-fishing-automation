@@ -1,0 +1,33 @@
+# Settings for the fishing bot. Restart it after changing anything.
+# Delete a line to get its default back.
+
+[detection]
+threshold = 0.85            # how closely a sound must match the splash, 0 to 1.
+                            # Lower it if bites are missed, raise it if it reels in for nothing.
+
+[audio]
+source = "game"             # "game" = only Terraria, "all" = everything you hear
+
+[keys]                      # F1-F24, a letter or a digit
+start_pause = "F5"
+quit = "F6"
+
+[panel]
+show = true
+opacity = 0.8               # 0 to 1
+top = 8                     # pixels from the top of the screen
+
+[timing]                    # seconds; pairs are a random range
+reaction = [0.08, 0.25]     # from hearing a bite to reeling in
+recast = [1.2, 1.8]         # from reeling in to casting again
+land_timeout = 3.0          # no splash this long after a cast: click again
+settle = 0.7                # ignore splashes this soon after landing
+bite_timeout = 90.0         # no bite for this long: recast
+
+[limits]                    # stop after this many in a row
+failed_casts = 10           # casts that never landed
+casts_without_bite = 3      # probably out of bait
+
+[game]
+window_titles = ["Terraria:", "tModLoader"]     # how the window title starts
+processes = ["Terraria.exe", "tModLoader.exe", "dotnet.exe"]

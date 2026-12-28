@@ -7,7 +7,6 @@ from scipy.io import wavfile
 
 RATE = 12000            # everything is matched at this sample rate
 BAND = (300, 3000)      # Hz, where the plop lives; drops bass and hiss
-THRESHOLD = 0.70        # real plops score about 0.9, other sounds about 0.5 or less
 MIN_RMS = 1e-4          # ignore near-silence
 PITCHES = np.linspace(-0.2, 0.2, 33)   # octaves; the plop's pitch varies between plays
 TEMPLATE = Path(__file__).with_name("plop.wav")
@@ -44,7 +43,8 @@ class PlopDetector:
     Normalized means volume does not matter, only the shape of the sound.
     """
 
-    def __init__(self, rate):
+    def __init__(self, rate, threshold):
+        self.threshold = threshold
         self.pre = Preprocessor(rate)
         _, plop = wavfile.read(TEMPLATE)
         plop = plop.astype(float)
@@ -78,7 +78,7 @@ class PlopDetector:
         # A plop is reported 40 ms after it starts to match, with its peak score, and
         # nothing more is reported until 250 ms after it started.
         hits = []
-        for i in np.flatnonzero(scores > THRESHOLD):
+        for i in np.flatnonzero(scores > self.threshold):
             at = self.seen + int(i)
             if self.start is None or at - self.start > 0.25 * RATE:
                 self.start, self.peak, self.reported = at, 0.0, False

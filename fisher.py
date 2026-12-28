@@ -4,6 +4,8 @@
     python fisher.py run             fish (F5 = start/pause, F6 = quit)
     python fisher.py replay x.wav    run the detector over a recording
 
+Settings, including the keys, are in config.toml.
+
 The bobber makes the same plop when it lands and when a fish bites, so after a cast
 the first plop means "landed" and the next one means "bite".
 """
@@ -14,6 +16,7 @@ import time
 import numpy as np
 from scipy.io import wavfile
 
+import config
 from bot import Fisher
 from detector import PlopDetector
 
@@ -30,41 +33,50 @@ def warn_if_hidden(game):
               "switch Terraria to borderless to see it")
 
 
-def listen():
+def open_all(cfg, log):
+    """Return the game window, the sound source, the panel and the detector."""
     import osd
-    from audio import Loopback
-    from game import QUIT, Game
+    from game import Game
 
-    game = Game()
-    audio = Loopback()
-    panel = osd.Osd()
-    detector = PlopDetector(audio.rate)
+    keys = [config.key_code(k) for k in (cfg.keys.start_pause, cfg.keys.quit)]
+    game = Game(cfg.game.window_titles, cfg.game.processes, keys)
+    panel = osd.Osd(cfg.panel.opacity, cfg.panel.top) if cfg.panel.show else osd.NoOsd()
+    if cfg.audio.source == "game":
+        from game_audio import GameAudio
+        audio = GameAudio(game.find_pid, log)
+    else:
+        from audio import Loopback
+        audio = Loopback()
+    return game, audio, panel, PlopDetector(audio.rate, cfg.detection.threshold)
+
+
+def listen(cfg):
+    import osd
+
+    game, audio, panel, detector = open_all(cfg, stamp)
+    quit_key, quit_name = config.key_code(cfg.keys.quit), cfg.keys.quit.upper()
     count, last, warned = 0, "nothing heard yet", False
-    print("cast and fish by hand; each plop should show up here. F6 = quit")
+    print(f"cast and fish by hand; each plop should show up here. {quit_name} = quit")
     try:
-        while not game.pressed(QUIT):
+        while not game.pressed(quit_key):
             for _, score in detector.feed(audio.read()):
                 count += 1
                 last = f"last plop at {time.strftime('%H:%M:%S')}, score {score:.2f}"
                 stamp(f"plop (score {score:.2f})")
-            if not warned and game.exclusive():
+            if cfg.panel.show and not warned and game.exclusive():
                 warn_if_hidden(game)
                 warned = True
-            panel.show(osd.BLUE, f"LISTENING: {count} plops", last, "never clicks  |  F6 quit")
+            panel.show(osd.BLUE, f"LISTENING: {count} plops", last, f"never clicks  |  {quit_name} quit")
     finally:
         panel.close()
         audio.close()
 
 
-def run(titles):
+def run(cfg):
     import osd
-    from audio import Loopback
-    from game import QUIT, START, Game
 
-    game = Game(titles)
-    audio = Loopback()
-    panel = osd.Osd()
-    detector = PlopDetector(audio.rate)
+    start_key, quit_key = config.key_code(cfg.keys.start_pause), config.key_code(cfg.keys.quit)
+    start_name, quit_name = cfg.keys.start_pause.upper(), cfg.keys.quit.upper()
     note = "hold the rod and aim at the water"
 
     def log(msg):
@@ -72,20 +84,21 @@ def run(titles):
         note = msg
         stamp(msg)
 
-    fisher = Fisher(log)
+    game, audio, panel, detector = open_all(cfg, log)
+    fisher = Fisher(cfg.timing, cfg.limits, log)
     active = False
-    print("hold the rod, aim at the water. F5 = start/pause, F6 = quit")
+    print(f"hold the rod, aim at the water. {start_name} = start/pause, {quit_name} = quit")
     try:
         while True:
             plop = bool(detector.feed(audio.read()))
             now = time.monotonic()
-            if game.pressed(QUIT):
+            if game.pressed(quit_key):
                 break
-            if game.pressed(START):
+            if game.pressed(start_key):
                 active = not active
                 log("started" if active else "paused by you")
                 fisher.reset(now)
-                if active:
+                if active and cfg.panel.show:
                     warn_if_hidden(game)
             if active and not game.focused():
                 stamp(f"active window: {game.title()!r}")
@@ -95,24 +108,25 @@ def run(titles):
                 if fisher.step(now, plop):
                     game.click()
                 active = fisher.state != "stopped"
-            bites = f"bites: {fisher.catches}"
+            hint = (f"bites: {fisher.catches}  |  {start_name} {'pause' if active else 'start'}"
+                    f"  |  {quit_name} quit")
             if active:
-                panel.show(osd.GREEN, "FISHING", fisher.status(now), f"{bites}  |  F5 pause  |  F6 quit")
+                panel.show(osd.GREEN, "FISHING", fisher.status(now), hint)
             elif fisher.state == "stopped":
-                panel.show(osd.RED, "STOPPED", note, f"{bites}  |  F5 start  |  F6 quit")
+                panel.show(osd.RED, "STOPPED", note, hint)
             else:
-                panel.show(osd.YELLOW, "PAUSED", note, f"{bites}  |  F5 start  |  F6 quit")
+                panel.show(osd.YELLOW, "PAUSED", note, hint)
     finally:
         panel.close()
         audio.close()
         stamp(f"done, reeled in {fisher.catches} bites")
 
 
-def replay(path):
+def replay(path, cfg):
     rate, audio = wavfile.read(path)
     if audio.dtype.kind == "i":
         audio = audio / np.iinfo(audio.dtype).max
-    detector = PlopDetector(rate)
+    detector = PlopDetector(rate, cfg.detection.threshold)
     chunk = rate // 50
     for i in range(0, len(audio), chunk):
         for t, score in detector.feed(audio[i:i + chunk]):
@@ -123,19 +137,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("listen")
-    sub.add_parser("run").add_argument(
-        "--title", action="append", help="start of the game's window title, if not recognised")
+    sub.add_parser("run")
     sub.add_parser("replay").add_argument("file")
     args = ap.parse_args()
+    cfg = config.load()
     try:
         if args.cmd == "replay":
-            replay(args.file)
+            replay(args.file, cfg)
         elif sys.platform != "win32":
             sys.exit("listen and run need Windows")
         elif args.cmd == "listen":
-            listen()
+            listen(cfg)
         else:
-            run(args.title or ["Terraria:", "tModLoader"])
+            run(cfg)
     except KeyboardInterrupt:
         pass
 

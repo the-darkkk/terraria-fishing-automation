@@ -17,9 +17,9 @@ KEEP_PLACE = 0x0001 | 0x0002 | 0x0010       # no resize, no move, no activation
 class Osd:
     """No thread of its own: call show() regularly from the main loop."""
 
-    WIDTH, HEIGHT, TOP = 440, 78, 8
+    WIDTH, HEIGHT = 440, 78
 
-    def __init__(self):
+    def __init__(self, opacity, top):
         self.user32 = ctypes.WinDLL("user32")
         self.user32.GetForegroundWindow.restype = wintypes.HWND
         self.user32.SetForegroundWindow.argtypes = [wintypes.HWND]
@@ -29,9 +29,9 @@ class Osd:
         self.root.withdraw()
         self.root.overrideredirect(True)
         x = (self.root.winfo_screenwidth() - self.WIDTH) // 2
-        self.root.geometry(f"{self.WIDTH}x{self.HEIGHT}+{x}+{self.TOP}")
+        self.root.geometry(f"{self.WIDTH}x{self.HEIGHT}+{x}+{top}")
         self.root.configure(bg=BACKGROUND)
-        self.root.attributes("-alpha", 0.8, "-topmost", True)
+        self.root.attributes("-alpha", opacity, "-topmost", True)
         self.lines = []
         for font, color in ((("Segoe UI", 12, "bold"), GREEN), (("Segoe UI", 10), "#ffffff"),
                             (("Segoe UI", 9), "#9aa4b2")):
@@ -68,3 +68,13 @@ class Osd:
 
     def close(self):
         self.root.destroy()
+
+
+class NoOsd:
+    """Stands in for the panel when it is switched off."""
+
+    def show(self, color, *lines):
+        pass
+
+    def close(self):
+        pass

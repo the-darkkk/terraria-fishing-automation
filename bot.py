@@ -5,14 +5,9 @@ import random
 class Fisher:
     """Decides when to click. No audio or Windows code here, so it can be tested anywhere."""
 
-    LAND_TIMEOUT = 3.0      # no landing plop: the cast failed, or the click reeled in instead
-    SETTLE = 0.7            # ignore plops right after landing (bobber bouncing)
-    BITE_TIMEOUT = 90.0
-    MAX_FAILS = 10          # casts in a row with no landing
-    MAX_DRY = 3             # casts in a row with no bite (out of bait?)
-
-    def __init__(self, log=print):
-        self.log = log
+    def __init__(self, timing, limits, log=print):
+        """`timing` and `limits` are the sections of config.toml."""
+        self.timing, self.limits, self.log = timing, limits, log
         self.catches = 0
         self.reset(0.0)
 
@@ -34,25 +29,25 @@ class Fisher:
         """Return True when it is time to click. Sets state to 'stopped' on giving up."""
         due = now >= self.until
         if self.state == "cast" and due:
-            self.go("landing", now + self.LAND_TIMEOUT)
+            self.go("landing", now + self.timing.land_timeout)
             return True
         if self.state == "landing":
             if plop:
                 self.fails = 0
                 self.landed = now
                 self.log("bobber in water, waiting for a bite")
-                self.go("waiting", now + self.BITE_TIMEOUT)
+                self.go("waiting", now + self.timing.bite_timeout)
             elif due:
                 self.fails += 1
                 self.log("did not hear the bobber land, clicking again")
                 self.go("cast", now)
-                if self.fails >= self.MAX_FAILS:
+                if self.fails >= self.limits.failed_casts:
                     self.log("stopping: cannot hear the bobber (sound on? aimed at water?)")
                     self.go("stopped", now)
         elif self.state == "waiting":
-            if plop and now - self.landed > self.SETTLE:
+            if plop and now - self.landed > self.timing.settle:
                 self.dry = 0
-                self.go("reel", now + random.uniform(0.08, 0.25))
+                self.go("reel", now + random.uniform(*self.timing.reaction))
             elif due:
                 self.dry += 1
                 self.log("no bite for a long time, recasting")
@@ -61,8 +56,8 @@ class Fisher:
             if self.state == "reel":
                 self.catches += 1
                 self.log(f"bite #{self.catches}, reeling in")
-            self.go("cast", now + random.uniform(1.2, 1.8))
-            if self.dry >= self.MAX_DRY:
+            self.go("cast", now + random.uniform(*self.timing.recast))
+            if self.dry >= self.limits.casts_without_bite:
                 self.log("stopping: no bites at all (out of bait?)")
                 self.go("stopped", now)
             return True
